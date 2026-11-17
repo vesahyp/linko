@@ -22,8 +22,9 @@
     <title>Linko</title>
     <meta name="description" content="A shooter around a planet whose gravity bends every ship and every bullet. Phones first." />
     <!-- Analytics: the clavesa tracker, the same file as hoyry's. The pixel
-         URL is VITE_PIXEL_URL at build time; it is empty until linko has its
-         own pixel host (TODO.md), so the tracker sends nothing. -->
+         URL is VITE_PIXEL_URL at build time (a GitHub repository variable, and
+         .env.local from make env): linko's own pixel host, infra/. Without it
+         the tracker sends nothing. -->
     <script>
       window.TRACKER_CONFIG = {
         endpoint: "%VITE_PIXEL_URL%",

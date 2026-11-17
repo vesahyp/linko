@@ -11,9 +11,8 @@ The design is in `docs/design.md`.
 - The Serpent is the wall: the hand loses there in about half its runs,
   often to the body ramming it. Decide by hand whether that is the right
   boss to be the hard one.
-- Tracking: linko has the tracker but no pixel host, so it sends nothing.
-  Copy hoyry's `infra/` pixel (S3 + CloudFront), set `VITE_PIXEL_URL` as a
-  repository variable, and add the stats board
+- Tracking: the pixel host is live (`infra/`, `make apply`). Still to do:
+  the nightly rollup of its logs and the stats board
   (`jeeves/practices/web-tracking.md`).
 - Finnish strings beside the English ones (`i18n.ts` as in hoyry).
 - Check on a real iPhone that the home-screen install opens with no

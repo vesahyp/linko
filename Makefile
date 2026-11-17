@@ -15,8 +15,10 @@
 #   make boss-shots    # each boss mid-fight on an emulated iPhone, into shots/bosses/
 #   make icons         # the home-screen PNG icons from public/icon.svg
 #   make screen-check  # the play screen fills an iPhone in landscape, inside its safe area (shots/screen/)
+#   make plan|apply    # terraform for the pixel host (infra/); apply writes .env.local
+#   make deploy-pixel  # upload public/t.gif (no-store) to the pixel bucket
 
-.PHONY: setup dev build preview check sim-check balance shots-setup playthrough sheets boss-shots icons screen-check
+.PHONY: plan apply env deploy-pixel setup dev build preview check sim-check balance shots-setup playthrough sheets boss-shots icons screen-check
 
 # What a fresh clone needs before the other targets work. Safe to rerun:
 # each step runs only when its marker is missing. Playwright is not in
@@ -80,3 +82,36 @@ icons: | node_modules/playwright
 
 screen-check: | node_modules/playwright
 	node scripts/screen-check.mjs
+
+# The pixel host (infra/): the tracker's beacons land in its CloudFront logs.
+# The game itself deploys from GitHub Actions; nothing else here deploys.
+PROFILE ?=
+PROF     = $(if $(PROFILE),AWS_PROFILE=$(PROFILE) ,)
+AWS      = $(PROF)aws
+TF       = $(PROF)terraform -chdir=infra
+
+plan:
+	$(TF) init
+	$(TF) plan -out=tfplan
+
+apply:
+	$(TF) apply tfplan
+	$(MAKE) env
+
+infra/.terraform:
+	$(TF) init -input=false >/dev/null
+
+# VITE_PIXEL_URL for local builds; the Pages deploy reads the same value
+# from the repository variable of that name.
+env: | infra/.terraform
+	@printf 'VITE_PIXEL_URL=%s\n' "$$($(TF) output -raw pixel_url)" > .env.local
+	@cat .env.local
+
+# The pixel must never cache: every beacon has to reach the origin so the
+# request (and its query string) lands in the CloudFront access logs.
+deploy-pixel: | infra/.terraform
+	@BUCKET=$$($(TF) output -raw bucket_name); \
+	DIST=$$($(TF) output -raw distribution_id); \
+	$(AWS) s3 cp public/t.gif "s3://$$BUCKET/t.gif" --cache-control "no-store" --content-type "image/gif"; \
+	$(AWS) cloudfront create-invalidation --distribution-id "$$DIST" --paths "/t.gif" >/dev/null; \
+	echo "✓ pixel live at $$($(TF) output -raw pixel_url)"

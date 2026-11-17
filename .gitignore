@@ -5,3 +5,5 @@ dist
 .DS_Store
 shots/
 tools/dbg/
+.terraform/
+infra/tfplan

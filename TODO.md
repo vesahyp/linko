@@ -29,3 +29,5 @@ The design is in `docs/design.md`.
 - Global records, as in hoyry (`hoyry/docs/adr/0002-own-records-api.md`).
 - From the original idea, if the game grows that way: a star map between
   stages, landing, story.
+
+- Privacy page linked from the title screen: not written yet. It waits for the public contact address. Text: radiotienoo branch `privacy-page`, public/privacy.html (adapt: GitHub Pages also logs IPs).

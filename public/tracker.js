@@ -30,6 +30,11 @@
     // element is the one clicked, so a site reads its own markup here (a card's
     // id, a row's product) without this file knowing anything about it.
     clickData: null,
+    // true for a single-page app: a path change made with history.pushState, or
+    // by Back/Forward, sends a pageview as a load does. replaceState does not
+    // (apps use it to mirror their own state into the URL, which is not a new
+    // page), and neither does a change of query or hash alone.
+    spa: false,
     debug: false
   };
   if (window.TRACKER_CONFIG) {
@@ -39,6 +44,20 @@
   // The signed-in identity, when the site hands one over (see setAuthId). Null
   // for every visit that never signs in, which is most of them.
   var authId = null;
+
+  // navigator.language, read once: "fi-FI", "en-US". A browser can change it
+  // mid-visit, but the next page load reads it again, which is enough.
+  var browserLang = "";
+  var browserLangs = "";
+  try {
+    browserLang = trunc(navigator.language || "", 35);
+    // The full preference list, for session_start only: it is a property of
+    // the browser, not of each hit, and every hit carrying it would add ~20
+    // bytes to every log line for nothing.
+    if (navigator.languages && navigator.languages.length) {
+      browserLangs = trunc([].slice.call(navigator.languages, 0, 5).join(","), 100);
+    }
+  } catch (e) {}
 
   var UID_KEY = "clv_uid";
   var SID_KEY = "clv_sid";
@@ -116,6 +135,11 @@
       // An identity field, so it skips scrub() for the same reason uid and sid
       // do: a scrubber written for digits would mangle it.
       if (authId) params.set("aid", authId);
+      // The browser's language on every hit (ADR-040), so the pipeline has it
+      // as a visitor property beside device and country with no site code.
+      // Tracker-made, like the ids, so it skips scrub(). A site field of the
+      // same name (data.bl) still wins below.
+      if (browserLang) params.set("bl", browserLang);
       if (data) for (var key in data) if (data[key] != null) params.set(key, scrub(data[key]));
 
       var url = config.endpoint + "?" + params.toString();
@@ -235,7 +259,8 @@
       track("session_start", {
         ref: trunc(document.referrer, 100),
         vw: window.innerWidth,
-        vh: window.innerHeight
+        vh: window.innerHeight,
+        bls: browserLangs || null
       });
     }
 
@@ -248,6 +273,28 @@
     // read start to finish was invisible. Every beacon already carries the
     // path, so this needs no field of its own: the event is the signal.
     track("pageview", {});
+
+    // In-app navigation, for a single-page app (config.spa). Without it a visit
+    // that loads once and then moves between pages reports one page read.
+    if (config.spa && window.history && history.pushState) {
+      var lastPath = location.pathname;
+      var onNav = function () {
+        try {
+          if (location.pathname === lastPath) return;
+          lastPath = location.pathname;
+          track("pageview", {});
+        } catch (err) {
+          track("tracker_error", { src: "spa_pageview", msg: err.message });
+        }
+      };
+      var push = history.pushState;
+      history.pushState = function () {
+        var out = push.apply(this, arguments);
+        onNav();
+        return out;
+      };
+      window.addEventListener("popstate", onNav);
+    }
 
     // Campaign attribution. A mail or an ad that links in with ?em=<campaign>,
     // and optionally ?emc=<which link in it>, gets one event here at init: an
@@ -344,6 +391,23 @@
         }, { threshold: [0, 0.5] });
         var trackedEls = document.querySelectorAll("[data-track]");
         for (var ti = 0; ti < trackedEls.length; ti++) io.observe(trackedEls[ti]);
+        // Elements added after load (an app rendering a new view, a dialog, a
+        // lazy section) get observed too; otherwise nothing they show is ever
+        // counted as seen. Observing an element twice is a no-op.
+        if (window.MutationObserver) {
+          new MutationObserver(function (records) {
+            for (var ri = 0; ri < records.length; ri++) {
+              var added = records[ri].addedNodes;
+              for (var ai = 0; ai < added.length; ai++) {
+                var node = added[ai];
+                if (node.nodeType !== 1) continue;
+                if (node.hasAttribute("data-track")) io.observe(node);
+                var inner = node.querySelectorAll("[data-track]");
+                for (var ii = 0; ii < inner.length; ii++) io.observe(inner[ii]);
+              }
+            }
+          }).observe(document.body, { childList: true, subtree: true });
+        }
       } catch (err) {
         track("tracker_error", { src: "impression_observer", msg: err.message });
       }
